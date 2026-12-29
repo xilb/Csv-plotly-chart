@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CSV 折线图查看器 · Plotly.js</title>
+<style>
+  :root { color-scheme: light; --bg: #f4f7fb; --panel: #fff; --border: #e2e8f0; --text: #172033; --muted: #64748b; --primary: #2563eb; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; margin: 0; background: var(--bg); color: var(--text); }
+  main { max-width: 1500px; margin: 0 auto; padding: 24px 28px 40px; }
+  h1 { font-size: 24px; letter-spacing: -.02em; margin: 0; }
+  .subtitle { color: var(--muted); font-size: 13px; margin-top: 6px; }
+  .app-header { margin-bottom: 18px; display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .engine-badge { padding: 3px 8px; border-radius: 999px; background: #e0e7ff; color: #4338ca; font-size: 12px; font-weight: 600; }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 4px 18px rgba(15, 23, 42, .04); }
+  #drop { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; padding: 18px; border-style: dashed; }
+  #drop.over { border-color: var(--primary); background: #eff6ff; }
+  #file { max-width: 100%; color: var(--muted); font-size: 13px; }
+  #file::file-selector-button { margin-right: 10px; padding: 7px 12px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: var(--text); cursor: pointer; }
+  select, button, input[type="search"] { font: inherit; }
+  select, input[type="search"] { min-height: 38px; padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 9px; background: #fff; color: var(--text); outline: none; }
+  select:focus, input[type="search"]:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37, 99, 235, .12); }
+  button { padding: 7px 13px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: var(--text); cursor: pointer; }
+  button:hover { background: #f1f5f9; }
+  #all { background: var(--primary); border-color: var(--primary); color: #fff; }
+  #all:hover { background: #1d4ed8; }
+  .encoding { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
+  .encoding select { min-height: 34px; padding: 4px 8px; }
+  .drop-hint { color: #94a3b8; font-size: 13px; margin-left: auto; }
+  #meta { color: var(--muted); font-size: 13px; margin: 12px 4px 0; }
+  #err { color: #dc2626; white-space: pre-wrap; margin: 10px 4px; }
+  #warn { color: #b45309; margin: 10px 4px; }
+  #cfg { margin-top: 16px; padding: 18px; }
+  .config-grid { display: grid; grid-template-columns: minmax(220px, 280px) minmax(0, 1fr); gap: 26px; align-items: start; }
+  .field-label { font-size: 13px; font-weight: 650; margin-bottom: 8px; }
+  #xsel { width: 100%; }
+  .switch { display: flex; align-items: center; gap: 7px; margin-top: 14px; color: var(--muted); font-size: 13px; user-select: none; }
+  input[type="checkbox"] { accent-color: var(--primary); }
+  .column-picker { border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; }
+  .column-picker > summary { display: flex; align-items: center; min-height: 40px; padding: 9px 38px 9px 12px; position: relative; cursor: pointer; list-style: none; }
+  .column-picker > summary::-webkit-details-marker { display: none; }
+  .column-picker > summary::after { content: "▾"; position: absolute; right: 13px; color: var(--muted); transition: transform .15s; }
+  .column-picker[open] > summary::after { transform: rotate(180deg); }
+  #ySummary { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--muted); }
+  .picker-body { border-top: 1px solid var(--border); padding: 12px; }
+  .picker-toolbar { display: flex; gap: 8px; margin-bottom: 10px; }
+  #colSearch { flex: 1; min-width: 0; min-height: 34px; }
+  #cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 3px 10px; max-height: 216px; overflow-y: auto; padding-right: 4px; }
+  #cols label { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 6px 8px; border-radius: 7px; font-size: 13px; user-select: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #cols label:hover { background: #f1f5f9; }
+  #cols label span { overflow: hidden; text-overflow: ellipsis; }
+  #chartWrap { margin-top: 16px; padding: 8px 12px 4px; }
+  #chart { width: 100%; height: 600px; }
+  #previewBox { margin-top: 16px; overflow: hidden; }
+  #previewBox > summary { cursor: pointer; font-size: 14px; padding: 14px 16px; }
+  #preview { overflow: auto; max-height: 320px; margin: 0 16px; border: 1px solid var(--border); border-radius: 8px; }
+  #preview table { border-collapse: collapse; font-size: 12px; width: 100%; }
+  #preview th, #preview td { border-bottom: 1px solid var(--border); padding: 6px 10px; white-space: nowrap; text-align: left; }
+  #preview th { background: #f8fafc; position: sticky; top: 0; }
+  #more { margin: 12px 16px 16px; }
+  footer { color: #94a3b8; font-size: 12px; margin-top: 20px; text-align: center; }
+  @media (max-width: 720px) { main { padding: 16px 12px 28px; } h1 { font-size: 21px; } .config-grid { grid-template-columns: 1fr; gap: 18px; } #chart { height: 420px; } .drop-hint { margin-left: 0; width: 100%; } #cols { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+<header class="app-header">
+  <h1>CSV 折线图查看器</h1>
+  <span class="engine-badge">Plotly.js 版</span>
+  <div class="subtitle">本地解析 CSV · 模拟量 / 数字量双轴对比 · 交互缩放</div>
+</header>
+<div id="drop" class="panel">
+  <input type="file" id="file" accept=".csv,text/csv">
+  <label class="encoding">文件编码
+    <select id="enc">
+      <option value="自动">自动</option>
+      <option>utf-8</option><option>gbk</option><option>gb18030</option>
+      <option>big5</option><option>utf-16</option><option>latin-1</option>
+    </select>
+  </label>
+  <span class="drop-hint">或将 CSV 拖拽到此处，数据不会上传</span>
+</div>
+<div id="meta"></div>
+<div id="err"></div>
+<div id="warn"></div>
+<details id="previewBox" class="panel" hidden>
+  <summary>数据预览（点击展开）</summary>
+  <div id="preview"></div>
+  <button id="more" hidden>加载更多（+100 行）</button>
+</details>
+<section id="cfg" class="panel" hidden>
+  <div class="config-grid">
+    <div>
+      <div class="field-label">X 轴（选 None 则用索引）</div>
+      <select id="xsel"></select>
+      <label class="switch">
+        <input type="checkbox" id="splitBinary" checked> 0/1 开关量独立右轴（阶梯线）
+      </label>
+    </div>
+    <div>
+      <div class="field-label">Y 轴（多选）</div>
+      <details id="yPicker" class="column-picker">
+        <summary><span id="ySummary">请选择数值列</span></summary>
+        <div class="picker-body">
+          <div class="picker-toolbar">
+            <input type="search" id="colSearch" placeholder="搜索列名…" aria-label="搜索 Y 轴列">
+            <button id="all" type="button">全选</button>
+            <button id="none" type="button">清空</button>
+          </div>
+          <div id="cols"></div>
+        </div>
+      </details>
+    </div>
+  </div>
+</section>
+<section id="chartWrap" class="panel" hidden><div id="chart"></div></section>
+<footer>纯前端静态版 · CSV 仅在浏览器内解析 · Plotly.js 4.4.0</footer>
+</main>
+<script>
+"use strict";
+const CHAIN = ["utf-8", "gb18030", "big5", "latin1"];
+const MAX_PLOT_POINTS = 50000;
+const GL_THRESHOLD = 20000;
+const LS_KEY = "csv-plotly-chart.sel";
+const PLOTLY_SOURCES = location.protocol === "file:"
+  ? ["./plotly.min.js"]
+  : ["https://registry.npmmirror.com/plotly.js-dist-min/4.4.0/files/plotly.min.js",
+     "https://cdn.jsdelivr.net/npm/plotly.js-dist-min@4.4.0/plotly.min.js",
+     "./plotly.min.js"];
+let plotlyPromise = null;
+
+function loadScript(src, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = src;
+    const timer = setTimeout(() => { script.remove(); reject(new Error("timeout " + src)); }, timeoutMs);
+    script.onload = () => { clearTimeout(timer); window.Plotly ? resolve(src) : reject(new Error("no Plotly " + src)); };
+    script.onerror = () => { clearTimeout(timer); script.remove(); reject(new Error("error " + src)); };
+    document.head.appendChild(script);
+  });
+}
+function ensurePlotly() {
+  if (window.Plotly) return Promise.resolve("loaded");
+  if (!plotlyPromise) plotlyPromise = (async () => {
+    for (const src of PLOTLY_SOURCES) {
+      try { return await loadScript(src, src.startsWith(".") ? 120000 : 8000); } catch (_) {}
+    }
+    throw new Error("Plotly.js 加载失败：请检查网络后刷新");
+  })();
+  return plotlyPromise;
+}
+
+let header = null, rows = null, numericIdx = [], binaryIdx = new Set(), previewRows = 100;
+let fileName = "", fileBuf = null, baseMeta = "", renderVersion = 0, resizeObserver = null;
+window.__plotlyRendered = 0;
+
+const $ = id => document.getElementById(id);
+const esc = value => String(value).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+function decode(buf, enc) {
+  if (enc !== "自动") return [new TextDecoder(enc).decode(buf), enc];
+  const u8 = new Uint8Array(buf);
+  let chain = CHAIN;
+  if ((u8[0] === 0xff && u8[1] === 0xfe) || (u8[0] === 0xfe && u8[1] === 0xff) || u8.slice(0, 64).includes(0))
+    chain = ["utf-16", ...CHAIN];
+  for (const encoding of chain) {
+    try { return [new TextDecoder(encoding, { fatal: true }).decode(buf), encoding]; } catch (_) {}
+  }
+  return [new TextDecoder("latin1").decode(buf), "latin-1"];
+}
+
+function parseCSV(text) {
+  const out = []; let row = [], cur = "", inQ = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (inQ) {
+      if (c === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else inQ = false; }
+      else cur += c;
+    } else if (c === '"') inQ = true;
+    else if (c === ",") { row.push(cur); cur = ""; }
+    else if (c === "\n") { row.push(cur); if (row.some(v => v !== "")) out.push(row); row = []; cur = ""; }
+    else if (c !== "\r") cur += c;
+  }
+  if (cur !== "" || row.length) { row.push(cur); if (row.some(v => v !== "")) out.push(row); }
+  return out;
+}
+
+function detectNumeric() {
+  const idx = [];
+  for (let j = 0; j < header.length; j++) {
+    let ok = true, seen = 0;
+    for (let i = 1; i < rows.length; i++) {
+      const value = rows[i][j];
+      if (value === "" || value == null) continue;
+      if (!isFinite(Number(value))) { ok = false; break; }
+      seen++;
+    }
+    if (ok && seen) idx.push(j);
+  }
+  return idx;
+}
+
+function isBinaryColumn(j) {
+  for (let i = 1; i < rows.length; i++) {
+    const value = rows[i][j];
+    if (value === "" || value == null) continue;
+    const number = Number(value);
+    if (number !== 0 && number !== 1) return false;
+  }
+  return true;
+}
+
+// 设备日志常用 MMDDYY HH:mm:ss:SSS，例如 121426 11:28:53:433。
+// Plotly 不识别这种格式，先转成明确的本地 ISO 时间，避免被误判到 2000 年。
+function normalizeTime(value) {
+  const match = /^(\d{2})(\d{2})(\d{2})[ T](\d{2}):(\d{2}):(\d{2})[:.](\d{1,3})$/.exec(value);
+  if (!match) return value;
+  const [, month, day, year, hour, minute, second, millisecond] = match;
+  return `20${year}-${month}-${day}T${hour}:${minute}:${second}.${millisecond.padEnd(3, "0")}`;
+}
+
+function xKind(j) {
+  if (j < 0) return "value";
+  let numeric = true, date = true, seen = 0;
+  for (let i = 1; i < rows.length && seen < 500; i++) {
+    const value = rows[i][j];
+    if (value === "" || value == null) continue;
+    seen++;
+    if (!isFinite(Number(value))) numeric = false;
+    if (!/[-/:]/.test(value) || isNaN(Date.parse(normalizeTime(value)))) date = false;
+    if (!numeric && !date) break;
+  }
+  if (!seen) return "category";
+  if (numeric) return "value";
+  if (date) return "time";
+  return "category";
+}
+
+function xValue(value, kind) {
+  if (kind === "time") return value === "" ? null : normalizeTime(value);
+  if (kind === "value") { const number = Number(value); return value === "" || isNaN(number) ? null : number; }
+  return value === "" ? null : value;
+}
+
+function savedSel() {
+  try { return JSON.parse(localStorage.getItem(LS_KEY + ":" + fileName)) || {}; } catch (_) { return {}; }
+}
+function saveSel() {
+  localStorage.setItem(LS_KEY + ":" + fileName, JSON.stringify({
+    x: $("xsel").value, ys: checkedYs(), enc: $("enc").value, splitBinary: $("splitBinary").checked,
+  }));
+}
+function checkedYs() { return [...document.querySelectorAll("#cols input:checked")].map(input => +input.value); }
+function updateYSummary(ys) {
+  $("ySummary").textContent = ys.length
+    ? `已选 ${ys.length} / ${numericIdx.length} 列`
+    : `请选择数值列（共 ${numericIdx.length} 列）`;
+  $("ySummary").title = ys.map(j => header[j]).join("、");
+}
+
+function renderPreview() {
+  const n = Math.min(previewRows, rows.length - 1);
+  let html = "<table><thead><tr>" + header.map(h => `<th>${esc(h)}</th>`).join("") + "</tr></thead><tbody>";
+  for (let i = 1; i <= n; i++) html += "<tr>" + rows[i].map(value => `<td>${esc(value)}</td>`).join("") + "</tr>";
+  $("preview").innerHTML = html + "</tbody></table>";
+  $("more").hidden = n >= rows.length - 1;
+}
+
+async function render() {
+  const version = ++renderVersion;
+  const ys = checkedYs();
+  updateYSummary(ys);
+  $("warn").textContent = ys.length ? "" : "请至少选择一列 Y 轴数据";
+  if (!ys.length || !rows) {
+    if ($("chart").data) await Plotly.purge($("chart"));
+    if (version === renderVersion) window.__plotlyRendered = version;
+    return;
+  }
+  const xj = $("xsel").value === "None" ? -1 : header.indexOf($("xsel").value);
+  const kind = xKind(xj);
+  const splitBinary = $("splitBinary").checked;
+  const hasBinary = splitBinary && ys.some(j => binaryIdx.has(j));
+  const hasAnalog = ys.some(j => !binaryIdx.has(j));
+  const dualAxis = hasBinary && hasAnalog;
+  const source = rows.slice(1);
+  let data = source, stride = 1, transitionPoints = 0;
+  if (source.length > MAX_PLOT_POINTS) {
+    stride = Math.ceil(source.length / MAX_PLOT_POINTS);
+    const keep = new Set([0, source.length - 1]);
+    for (let i = 0; i < source.length; i += stride) keep.add(i);
+    if (splitBinary) {
+      for (const j of ys.filter(j => binaryIdx.has(j))) {
+        for (let i = 1; i < source.length; i++) {
+          if (source[i][j] !== source[i - 1][j]) {
+            const before = keep.size;
+            keep.add(i - 1); keep.add(i);
+            transitionPoints += keep.size - before;
+          }
+        }
+      }
+    }
+    data = [...keep].sort((a, b) => a - b).map(i => source[i]);
+  }
+  const x = data.map((row, i) => xj < 0 ? i : xValue(row[xj], kind));
+  const traces = ys.map(j => {
+    const binary = splitBinary && binaryIdx.has(j);
+    return {
+      name: header[j],
+      type: data.length > GL_THRESHOLD && !binary ? "scattergl" : "scatter",
+      mode: "lines",
+      x,
+      y: data.map(row => row[j] === "" || row[j] == null || !isFinite(Number(row[j])) ? null : Number(row[j])),
+      connectgaps: false,
+      line: { shape: binary ? "hv" : "linear", width: binary ? 1.5 : 2 },
+      yaxis: dualAxis && binary ? "y2" : "y",
+      hovertemplate: `%{y}<extra>${esc(header[j])}</extra>`,
+    };
+  });
+  const digitalAxis = {
+    title: { text: "数字量" }, range: [0, 1], tickmode: "array", tickvals: [0, 1],
+    showgrid: false, zeroline: false, fixedrange: true,
+  };
+  const layout = {
+    autosize: true,
+    datarevision: version,
+    uirevision: fileName + "|" + $("xsel").value,
+    paper_bgcolor: "#ffffff",
+    plot_bgcolor: "#ffffff",
+    title: {
+      text: ys.length > 3 ? `${ys.slice(0, 2).map(j => esc(header[j])).join("、")} 等 ${ys.length} 列` : ys.map(j => esc(header[j])).join("、"),
+      x: 0.02, xanchor: "left", font: { size: 16, color: "#172033" },
+    },
+    margin: { l: 72, r: dualAxis ? 82 : 40, t: 96, b: 104 },
+    hovermode: "x unified",
+    dragmode: "zoom",
+    legend: { orientation: "h", x: 0.5, xanchor: "center", y: 1.12, yanchor: "bottom" },
+    xaxis: {
+      title: { text: xj < 0 ? "index" : esc(header[xj]) },
+      type: kind === "value" ? "linear" : kind === "time" ? "date" : "category",
+      showgrid: true, gridcolor: "#e8edf3", zeroline: false,
+      rangeslider: { visible: kind !== "category", thickness: 0.12 },
+    },
+    yaxis: hasBinary && !hasAnalog
+      ? { ...digitalAxis, showgrid: true }
+      : { title: { text: dualAxis ? "模拟量" : "值" }, showgrid: true, gridcolor: "#e8edf3", zeroline: false },
+  };
+  if (dualAxis) layout.yaxis2 = { ...digitalAxis, overlaying: "y", side: "right" };
+  const config = {
+    responsive: true,
+    scrollZoom: true,
+    doubleClick: "reset",
+    displaylogo: false,
+    toImageButtonOptions: {
+      format: "png", filename: fileName.replace(/\.csv$/i, "") || "csv-chart",
+      width: 1600, height: 900, scale: 2,
+    },
+  };
+  $("meta").textContent = baseMeta + (stride > 1 ? ` · 降采样至 ${data.length.toLocaleString()} 点${transitionPoints ? "，已保留数字量跳变" : ""}` : "");
+  saveSel();
+  await Plotly.react($("chart"), traces, layout, config);
+  if (version === renderVersion) window.__plotlyRendered = version;
+}
+function queueRender() { render().catch(error => { $("err").textContent = "图表绘制失败：" + error.message; }); }
+
+function buildControls() {
+  const saved = savedSel();
+  $("splitBinary").checked = saved.splitBinary !== false;
+  $("yPicker").open = false;
+  $("colSearch").value = "";
+  $("xsel").innerHTML = ["None", ...header].map(column => `<option${column === saved.x ? " selected" : ""}>${esc(column)}</option>`).join("");
+  if (!$("xsel").value) $("xsel").value = "None";
+  const defYs = saved.ys && saved.ys.length ? saved.ys.filter(j => numericIdx.includes(j)) : numericIdx.slice(0, 3);
+  $("cols").innerHTML = numericIdx.map(j => `<label title="${esc(header[j])}"><input type="checkbox" value="${j}"${defYs.includes(j) ? " checked" : ""}><span>${esc(header[j])}</span></label>`).join("");
+  $("cols").querySelectorAll("input").forEach(input => input.addEventListener("change", queueRender));
+  $("all").onclick = () => { $("cols").querySelectorAll("input").forEach(input => { input.checked = true; }); queueRender(); };
+  $("none").onclick = () => { $("cols").querySelectorAll("input").forEach(input => { input.checked = false; }); queueRender(); };
+  $("xsel").onchange = queueRender;
+  $("splitBinary").onchange = queueRender;
+  $("colSearch").oninput = () => {
+    const query = $("colSearch").value.trim().toLowerCase();
+    $("cols").querySelectorAll("label").forEach(label => {
+      label.hidden = Boolean(query) && !label.textContent.toLowerCase().includes(query);
+    });
+  };
+  $("cfg").hidden = false;
+}
+
+async function loadFile(file) {
+  fileName = file.name; fileBuf = await file.arrayBuffer();
+  $("err").textContent = ""; $("warn").textContent = "";
+  const t0 = performance.now();
+  let text, used;
+  try { [text, used] = decode(fileBuf, $("enc").value); }
+  catch (_) { $("err").textContent = "无法解码文件：请手动选择其他编码（如 GBK / UTF-16）后重试。"; return; }
+  let all;
+  try { all = parseCSV(text); } catch (error) { $("err").textContent = "CSV 格式解析失败：" + error.message; return; }
+  if (!all.length) { $("err").textContent = "文件为空，或没有可解析的数据。"; return; }
+  header = all[0]; rows = all;
+  if (rows.length < 2) { $("err").textContent = "文件只有表头，没有数据行。"; return; }
+  previewRows = 100;
+  numericIdx = detectNumeric();
+  binaryIdx = new Set(numericIdx.filter(isBinaryColumn));
+  baseMeta = `${fileName} · ${(rows.length - 1).toLocaleString()} 行 · 编码 ${used} · 解析 ${Math.round(performance.now() - t0)}ms`;
+  $("meta").textContent = baseMeta + " · Plotly.js 加载中…";
+  $("previewBox").hidden = false; renderPreview();
+  buildControls();
+  try { await ensurePlotly(); } catch (error) { $("err").textContent = error.message; return; }
+  $("meta").textContent = baseMeta;
+  $("chartWrap").hidden = false;
+  if (!resizeObserver) {
+    resizeObserver = new ResizeObserver(() => { if ($("chart").data) Plotly.Plots.resize($("chart")); });
+    resizeObserver.observe($("chartWrap"));
+  }
+  await render();
+  window.__readyMs = Math.round(performance.now() - t0);
+}
+
+$("file").addEventListener("change", event => {
+  const file = event.target.files[0];
+  if (file) { loadFile(file); event.target.value = ""; }
+});
+$("enc").addEventListener("change", () => { if (fileBuf) loadFile({ name: fileName, arrayBuffer: async () => fileBuf }); });
+$("more").addEventListener("click", () => { previewRows += 100; renderPreview(); });
+const dropZone = $("drop");
+["dragenter", "dragover"].forEach(name => dropZone.addEventListener(name, event => { event.preventDefault(); dropZone.classList.add("over"); }));
+["dragleave", "drop"].forEach(name => dropZone.addEventListener(name, event => { event.preventDefault(); dropZone.classList.remove("over"); }));
+dropZone.addEventListener("drop", event => { const file = event.dataTransfer.files[0]; if (file) loadFile(file); });
+</script>
+</body>
+</html>
