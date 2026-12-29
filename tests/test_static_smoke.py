@@ -4,6 +4,7 @@
 依赖：playwright + chromium（pip install playwright && playwright install chromium）。
 """
 import os
+import re
 from pathlib import Path
 
 import pytest
@@ -105,7 +106,8 @@ def test_industrial_timestamp_format(page, tmp_path):
     csv = make_csv(
         tmp_path, "industrial-time.csv",
         "Timestamp,valve,flow\n121426 11:28:53:433,0,12000\n"
-        "121426 11:28:53:453,1,12100\n121426 11:28:54:033,0,12200\n",
+        "121426 11:28:53:453,1,12100\n121426 11:28:54:033,0,12200\n"
+        "121426 11:29:53:433,1,12300\n",
     )
     upload(page, csv)
     previous = page.evaluate("()=>window.__plotlyRendered")
@@ -113,6 +115,13 @@ def test_industrial_timestamp_format(page, tmp_path):
     wait_render(page, previous)
     first_x = page.evaluate("()=>document.getElementById('chart').data[0].x[0]")
     assert first_x == "2026-12-14T11:28:53.433"
+    tick_text = page.locator("#chart .xaxislayer-above .xtick text").all_text_contents()
+    assert any(re.search(r"\d{2}:\d{2}:\d{2}\.\d{3}", text) for text in tick_text)
+    drag = page.locator("#chart .nsewdrag").bounding_box()
+    page.mouse.move(drag["x"] + 3, drag["y"] + drag["height"] / 2)
+    page.wait_for_selector("#chart .hoverlayer .legendtitletext", timeout=10000)
+    hover_text = page.locator("#chart .hoverlayer .legendtitletext").text_content()
+    assert re.fullmatch(r"11:28:53\.\d{3}", hover_text)
 
 
 def test_binary_and_analog_series_use_separate_axes(page, tmp_path):

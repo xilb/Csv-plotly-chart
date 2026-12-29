@@ -339,6 +339,7 @@ async function render() {
     xaxis: {
       title: { text: xj < 0 ? "index" : esc(header[xj]) },
       type: kind === "value" ? "linear" : kind === "time" ? "date" : "category",
+      ...(kind === "time" ? { tickformat: "%H:%M:%S.%L", hoverformat: "%H:%M:%S.%L" } : {}),
       showgrid: true, gridcolor: "#e8edf3", zeroline: false,
       rangeslider: { visible: kind !== "category", thickness: 0.12 },
     },
