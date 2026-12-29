@@ -61,6 +61,23 @@ def test_basic_upload_and_local_plotly(page, tmp_path):
     assert page.locator("#err").inner_text() == ""
 
 
+def test_controls_wait_for_plotly_loading(page, tmp_path):
+    csv = make_csv(tmp_path, "slow.csv", "Timestamp,value\n121426 11:28:53:433,1\n121426 11:28:54:433,2\n")
+    context = page.context.browser.new_context()
+    slow_page = context.new_page()
+    try:
+        slow_page.goto(URL)
+        slow_page.evaluate("""()=>{const original=loadScript;loadScript=async(...args)=>{
+          await new Promise(resolve=>setTimeout(resolve,400));return original(...args);};}""")
+        slow_page.set_input_files("#file", str(csv))
+        slow_page.wait_for_selector("#cfg", state="visible")
+        slow_page.select_option("#xsel", label="Timestamp")
+        slow_page.wait_for_function("()=>window.__readyMs>0")
+        assert slow_page.locator("#err").inner_text() == ""
+    finally:
+        context.close()
+
+
 def test_gbk_chinese_headers(page, tmp_path):
     csv = make_csv(tmp_path, "gbk.csv", "时间,温度,压力\n1,20,30\n2,21,31\n", "gbk")
     upload(page, csv)
@@ -122,6 +139,27 @@ def test_industrial_timestamp_format(page, tmp_path):
     page.wait_for_selector("#chart .hoverlayer .legendtitletext", timeout=10000)
     hover_text = page.locator("#chart .hoverlayer .legendtitletext").text_content()
     assert re.fullmatch(r"11:28:53\.\d{3}", hover_text)
+
+
+def test_plain_numbers_in_ticks_and_hover(page, tmp_path):
+    csv = make_csv(
+        tmp_path, "numbers.csv",
+        "Timestamp,flow,setpoint\n121426 11:28:53:433,0,0\n"
+        "121426 11:28:54:433,18005.6,18000\n121426 11:28:55:433,30000,30000\n",
+    )
+    upload(page, csv)
+    previous = page.evaluate("()=>window.__plotlyRendered")
+    page.select_option("#xsel", label="Timestamp")
+    wait_render(page, previous)
+    tick_text = page.locator("#chart .yaxislayer-above .ytick text").all_text_contents()
+    assert "15000" in tick_text
+    assert not any(re.search(r"\d+k", text) for text in tick_text)
+    drag = page.locator("#chart .nsewdrag").bounding_box()
+    page.mouse.move(drag["x"] + drag["width"] / 2, drag["y"] + drag["height"] / 2)
+    page.wait_for_selector("#chart .hoverlayer .legend", timeout=10000)
+    hover_text = page.locator("#chart .hoverlayer").text_content()
+    assert "18005.6" in hover_text and "18000" in hover_text
+    assert "18.0056k" not in hover_text and "18k" not in hover_text
 
 
 def test_binary_and_analog_series_use_separate_axes(page, tmp_path):
@@ -198,4 +236,5 @@ def test_large_file_downsampling_and_webgl(page, tmp_path):
     state = chart_state(page)
     assert state["traces"][0]["points"] <= 50000
     assert state["traces"][0]["type"] == "scattergl"
+    assert state["xaxis"]["rangeslider"]["visible"] is False
     assert "降采样" in page.inner_text("#meta")

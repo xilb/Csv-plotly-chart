@@ -124,11 +124,8 @@ const CHAIN = ["utf-8", "gb18030", "big5", "latin1"];
 const MAX_PLOT_POINTS = 50000;
 const GL_THRESHOLD = 20000;
 const LS_KEY = "csv-plotly-chart.sel";
-const PLOTLY_SOURCES = location.protocol === "file:"
-  ? ["./plotly.min.js"]
-  : ["https://registry.npmmirror.com/plotly.js-dist-min/4.4.0/files/plotly.min.js",
-     "https://cdn.jsdelivr.net/npm/plotly.js-dist-min@4.4.0/plotly.min.js",
-     "./plotly.min.js"];
+// 同源加载，避免 CDN 超时；打包的发行版也保证离线打开可用。
+const PLOTLY_SOURCES = ["./plotly.min.js"];
 let plotlyPromise = null;
 
 function loadScript(src, timeoutMs) {
@@ -270,6 +267,8 @@ function renderPreview() {
 
 async function render() {
   const version = ++renderVersion;
+  await ensurePlotly();
+  if (version !== renderVersion) return;
   const ys = checkedYs();
   updateYSummary(ys);
   $("warn").textContent = ys.length ? "" : "请至少选择一列 Y 轴数据";
@@ -312,10 +311,11 @@ async function render() {
       mode: "lines",
       x,
       y: data.map(row => row[j] === "" || row[j] == null || !isFinite(Number(row[j])) ? null : Number(row[j])),
+      customdata: data.map(row => row[j] ?? ""),
       connectgaps: false,
       line: { shape: binary ? "hv" : "linear", width: binary ? 1.5 : 2 },
       yaxis: dualAxis && binary ? "y2" : "y",
-      hovertemplate: `%{y}<extra>${esc(header[j])}</extra>`,
+      hovertemplate: `%{customdata}<extra>${esc(header[j])}</extra>`,
     };
   });
   const digitalAxis = {
@@ -341,11 +341,11 @@ async function render() {
       type: kind === "value" ? "linear" : kind === "time" ? "date" : "category",
       ...(kind === "time" ? { tickformat: "%H:%M:%S.%L", hoverformat: "%H:%M:%S.%L" } : {}),
       showgrid: true, gridcolor: "#e8edf3", zeroline: false,
-      rangeslider: { visible: kind !== "category", thickness: 0.12 },
+      rangeslider: { visible: kind !== "category" && data.length <= GL_THRESHOLD, thickness: 0.12 },
     },
     yaxis: hasBinary && !hasAnalog
       ? { ...digitalAxis, showgrid: true }
-      : { title: { text: dualAxis ? "模拟量" : "值" }, showgrid: true, gridcolor: "#e8edf3", zeroline: false },
+      : { title: { text: dualAxis ? "模拟量" : "值" }, tickformat: "~f", showgrid: true, gridcolor: "#e8edf3", zeroline: false },
   };
   if (dualAxis) layout.yaxis2 = { ...digitalAxis, overlaying: "y", side: "right" };
   const config = {
@@ -358,10 +358,16 @@ async function render() {
       width: 1600, height: 900, scale: 2,
     },
   };
-  $("meta").textContent = baseMeta + (stride > 1 ? ` · 降采样至 ${data.length.toLocaleString()} 点${transitionPoints ? "，已保留数字量跳变" : ""}` : "");
   saveSel();
+  const drawStart = performance.now();
   await Plotly.react($("chart"), traces, layout, config);
-  if (version === renderVersion) window.__plotlyRendered = version;
+  if (version === renderVersion) {
+    window.__lastRenderMs = Math.round(performance.now() - drawStart);
+    window.__plotlyRendered = version;
+    const sampleNote = stride > 1 ? ` · 降采样至 ${data.length.toLocaleString()} 点${transitionPoints ? "，已保留数字量跳变" : ""}` : "";
+    const speedNote = kind !== "category" && data.length > GL_THRESHOLD ? " · 大数据模式：范围滑块已关闭" : "";
+    $("meta").textContent = baseMeta + sampleNote + speedNote + ` · 绘图 ${window.__lastRenderMs}ms`;
+  }
 }
 function queueRender() { render().catch(error => { $("err").textContent = "图表绘制失败：" + error.message; }); }
 
